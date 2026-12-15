@@ -161,6 +161,12 @@ input[type="number"]::-webkit-inner-spin-button { -webkit-appearance: none; marg
 .svg-chart .bar:hover { fill: var(--accent-dim); }
 .svg-chart .label { font-size: 10px; fill: var(--muted); }
 .svg-chart .value { font-size: 10px; fill: var(--fg); font-weight: 600; }
+.pie-chart { width: 100%; max-width: 300px; height: 300px; margin: 12px auto 0; display: block; }
+.pie-chart .slice { transition: opacity 0.2s; }
+.pie-chart .slice:hover { opacity: 0.8; }
+.pie-legend { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; margin-top: 8px; font-size: 0.75rem; }
+.pie-legend-item { display: flex; align-items: center; gap: 6px; }
+.pie-legend-color { width: 12px; height: 12px; border-radius: 3px; flex-shrink: 0; }
 .help-text { font-size: 0.75rem; color: var(--muted); margin-top: 4px; }
 @media (max-width: 480px) {
   :root { --spacing: 12px; }
@@ -203,6 +209,11 @@ input[type="number"]::-webkit-inner-spin-button { -webkit-appearance: none; marg
         </div>
       </div>
       <svg class="svg-chart" id="weeklyChart" aria-label="Weekly expense totals" role="img"></svg>
+      <div class="card" style="margin-top: 16px;">
+        <h2>Spending by Category</h2>
+        <svg class="pie-chart" id="categoryPieChart" aria-label="Spending by category" role="img"></svg>
+        <div class="pie-legend" id="pieLegend"></div>
+      </div>
     </div>
   </section>
 
@@ -338,6 +349,10 @@ input[type="number"]::-webkit-inner-spin-button { -webkit-appearance: none; marg
   };
   const BUCKET_ORDER = ['venture', 'essentials', 'personal', 'savings'];
   const BUCKET_LABELS = { venture: 'Venture', essentials: 'Essentials', personal: 'Personal', savings: 'Savings' };
+  const CATEGORY_COLORS = {
+    rent: '#3b82f6', utilities: '#06b6d4', food: '#f59e0b',
+    transport: '#8b5cf6', venture: '#ef4444', personal: '#ec4899', other: '#6b7280'
+  };
 
   let state = null;
   let currentMonth = null;
@@ -544,11 +559,49 @@ input[type="number"]::-webkit-inner-spin-button { -webkit-appearance: none; marg
     svg.innerHTML = html || '<text x="50%" y="50%" text-anchor="middle" fill="#888">No data</text>';
   }
 
+  function renderCategoryPieChart() {
+    const svg = document.getElementById('categoryPieChart');
+    const legend = document.getElementById('pieLegend');
+    const exps = getMonthExpenses(currentMonth);
+    const byCat = {};
+    exps.forEach(e => { byCat[e.category] = (byCat[e.category] || 0) + (e.amount || 0); });
+    const entries = Object.entries(byCat).filter(([, v]) => v > 0).sort((a, b) => b[1] - a[1]);
+    const total = entries.reduce((s, [, v]) => s + v, 0);
+    if (total === 0) {
+      svg.innerHTML = '<text x="50%" y="50%" text-anchor="middle" fill="#888" dominant-baseline="middle">No expenses this month</text>';
+      legend.innerHTML = '';
+      return;
+    }
+    const R = 120, cx = 150, cy = 150;
+    let startAngle = -Math.PI / 2;
+    let paths = '';
+    let legendHtml = '';
+    entries.forEach(([cat, val]) => {
+      const pct = val / total;
+      const angle = pct * 2 * Math.PI;
+      const endAngle = startAngle + angle;
+      const x1 = cx + R * Math.cos(startAngle);
+      const y1 = cy + R * Math.sin(startAngle);
+      const x2 = cx + R * Math.cos(endAngle);
+      const y2 = cy + R * Math.sin(endAngle);
+      const largeArc = angle > Math.PI ? 1 : 0;
+      const color = CATEGORY_COLORS[cat] || '#6b7280';
+      paths += `<path class="slice" d="M${cx},${cy} L${x1},${y1} A${R},${R} 0 ${largeArc},1 ${x2},${y2} Z" fill="${color}" data-cat="${cat}" />`;
+      const label = cat.charAt(0).toUpperCase() + cat.slice(1);
+      legendHtml += `<span class="pie-legend-item"><span class="pie-legend-color" style="background:${color}"></span>${label}: ${fmtINR(val)} (${(pct * 100).toFixed(1)}%)</span>`;
+      startAngle = endAngle;
+    });
+    svg.innerHTML = paths;
+    svg.setAttribute('viewBox', '0 0 300 300');
+    legend.innerHTML = legendHtml;
+  }
+
   function renderHome() {
     renderMonthLabel();
     renderBars();
     renderEF();
     renderWeeklyChart();
+    renderCategoryPieChart();
   }
 
   function changeMonth(delta) {
