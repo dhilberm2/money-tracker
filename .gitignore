@@ -1,0 +1,9 @@
+money-tracker-action-plan.md
+money-tracker-build-steps.md
+server/
+pb_data/
+mt-backup-*.json
+mt-export-*.json
+*.csv
+Thumbs.db
+.DS_Store

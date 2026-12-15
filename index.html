@@ -1,0 +1,993 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#0f1115">
+<meta name="description" content="Minimal local-first budget tracker">
+<link rel="manifest" href="manifest.webmanifest">
+<title>Money Tracker</title>
+<style>
+:root {
+  --bg: #0f1115;
+  --fg: #e8e8e8;
+  --muted: #8a8a8a;
+  --accent: #4ade80;
+  --accent-dim: #22c55e;
+  --danger: #f87171;
+  --danger-dim: #ef4444;
+  --card: #181a1f;
+  --border: #2a2d33;
+  --input-bg: #121418;
+  --focus: #4ade80;
+  --radius: 12px;
+  --spacing: 16px;
+  --font: system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+}
+* { box-sizing: border-box; margin: 0; padding: 0; }
+html { font-size: 16px; -webkit-text-size-adjust: 100%; }
+body {
+  font-family: var(--font);
+  background: var(--bg);
+  color: var(--fg);
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+  line-height: 1.5;
+}
+a { color: var(--accent); text-decoration: none; }
+a:focus-visible, button:focus-visible, input:focus-visible, select:focus-visible {
+  outline: 2px solid var(--focus); outline-offset: 2px;
+}
+header {
+  position: sticky; top: 0; z-index: 10;
+  background: rgba(15,17,21,0.95);
+  backdrop-filter: blur(8px);
+  border-bottom: 1px solid var(--border);
+  padding: calc(var(--spacing) * 0.75) var(--spacing);
+  display: flex; gap: 8px; overflow-x: auto;
+  scrollbar-width: none; -ms-overflow-style: none;
+}
+header::-webkit-scrollbar { display: none; }
+.tab-btn {
+  flex: 0 0 auto; padding: 8px 16px; border: none; border-radius: var(--radius);
+  background: transparent; color: var(--muted); font-size: 0.9rem; font-weight: 600;
+  cursor: pointer; white-space: nowrap; transition: all 0.15s ease;
+}
+.tab-btn.active { background: var(--card); color: var(--fg); }
+.tab-btn:not(.active):hover { color: var(--fg); background: var(--input-bg); }
+main { flex: 1; padding: var(--spacing); max-width: 480px; width: 100%; margin: 0 auto; }
+.screen { display: none; animation: fadeIn 0.2s ease; }
+.screen.active { display: block; }
+@keyframes fadeIn { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
+h1 { font-size: 1.4rem; font-weight: 700; margin-bottom: var(--spacing); }
+h2 { font-size: 1.1rem; font-weight: 600; margin: var(--spacing) 0 calc(var(--spacing) * 0.5); color: var(--muted); }
+.card {
+  background: var(--card); border: 1px solid var(--border); border-radius: var(--radius);
+  padding: var(--spacing); margin-bottom: var(--spacing);
+}
+.row { display: flex; gap: 12px; flex-wrap: wrap; margin-bottom: 12px; }
+.row > * { flex: 1; min-width: 120px; }
+label { display: block; font-size: 0.8rem; color: var(--muted); margin-bottom: 4px; }
+input, select {
+  width: 100%; padding: 12px 14px; border: 1px solid var(--border); border-radius: var(--radius);
+  background: var(--input-bg); color: var(--fg); font-size: 1rem; font-family: inherit;
+  transition: border-color 0.15s, box-shadow 0.15s;
+}
+input:focus, select:focus { border-color: var(--focus); box-shadow: 0 0 0 3px rgba(74,222,128,0.15); }
+input::placeholder { color: #555; }
+input[type="number"] { -moz-appearance: textfield; }
+input[type="number"]::-webkit-outer-spin-button,
+input[type="number"]::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
+.btn {
+  display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+  padding: 12px 20px; border: none; border-radius: var(--radius); font-size: 1rem; font-weight: 600;
+  cursor: pointer; transition: all 0.15s ease; width: 100%;
+}
+.btn-primary { background: var(--accent); color: #000; }
+.btn-primary:hover { background: var(--accent-dim); }
+.btn-danger { background: var(--danger); color: #fff; }
+.btn-danger:hover { background: var(--danger-dim); }
+.btn-secondary { background: var(--input-bg); color: var(--fg); border: 1px solid var(--border); }
+.btn-secondary:hover { background: var(--border); }
+.btn-ghost { background: transparent; color: var(--muted); border: none; padding: 8px; }
+.btn-ghost:hover { color: var(--fg); }
+.chips { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
+.chip {
+  padding: 10px 16px; border: 1px solid var(--border); border-radius: 999px;
+  background: var(--input-bg); color: var(--fg); font-size: 0.85rem; cursor: pointer;
+  transition: all 0.15s ease; user-select: none;
+}
+.chip.active { background: var(--accent); color: #000; border-color: var(--accent); }
+.chip:not(.active):hover { border-color: var(--focus); }
+.bar-wrap { margin-bottom: 16px; }
+.bar-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px; }
+.bar-title { font-weight: 600; font-size: 0.95rem; }
+.bar-title.venture { color: var(--danger); }
+.bar-meta { font-size: 0.8rem; color: var(--muted); }
+.bar-track {
+  height: 14px; background: var(--input-bg); border-radius: 7px; overflow: hidden; position: relative;
+}
+.bar-fill {
+  height: 100%; border-radius: 7px; transition: width 0.3s ease, background 0.3s ease;
+  background: var(--accent);
+}
+.bar-fill.venture-high { background: var(--danger); }
+.bar-fill.savings { background: #3b82f6; }
+.toast {
+  position: fixed; bottom: var(--spacing); left: 50%; transform: translateX(-50%) translateY(100px);
+  background: var(--card); border: 1px solid var(--border); padding: 12px 20px; border-radius: var(--radius);
+  box-shadow: 0 10px 30px rgba(0,0,0,0.4); z-index: 100; opacity: 0; transition: all 0.3s ease;
+  font-size: 0.9rem;
+}
+.toast.show { transform: translateX(-50%) translateY(0); opacity: 1; }
+.month-nav { display: flex; justify-content: space-between; align-items: center; margin-bottom: var(--spacing); }
+.month-label { font-weight: 600; font-size: 1.1rem; min-width: 160px; text-align: center; }
+.month-btn { background: var(--input-bg); border: 1px solid var(--border); color: var(--fg); width: 40px; height: 40px; border-radius: var(--radius); cursor: pointer; font-size: 1.2rem; }
+.month-btn:hover { background: var(--border); }
+.entry-list { max-height: 300px; overflow-y: auto; }
+.entry-item { display: flex; justify-content: space-between; align-items: center; padding: 10px 0; border-bottom: 1px solid var(--border); }
+.entry-item:last-child { border-bottom: none; }
+.entry-info { display: flex; flex-direction: column; gap: 2px; }
+.entry-main { display: flex; align-items: center; gap: 8px; }
+.entry-category { font-size: 0.75rem; padding: 2px 8px; background: var(--input-bg); border-radius: 4px; color: var(--muted); }
+.entry-amount { font-weight: 600; }
+.entry-date { font-size: 0.75rem; color: var(--muted); }
+.delete-btn { background: transparent; border: none; color: var(--danger); padding: 8px; cursor: pointer; border-radius: var(--radius); }
+.delete-btn:hover { background: rgba(248,113,113,0.1); }
+.settings-group { margin-bottom: 20px; }
+.settings-row { display: flex; gap: 12px; margin-bottom: 12px; }
+.settings-row > * { flex: 1; }
+.small-input { width: 100%; }
+.ef-bar { margin-top: 12px; }
+.ef-progress { height: 10px; background: var(--input-bg); border-radius: 5px; overflow: hidden; margin-top: 8px; }
+.ef-fill { height: 100%; background: #3b82f6; border-radius: 5px; transition: width 0.3s ease; }
+.sync-status { font-size: 0.8rem; color: var(--muted); margin-top: 8px; }
+.sync-status.success { color: var(--accent); }
+.sync-status.error { color: var(--danger); }
+.sync-status.pending { color: #fbbf24; }
+.modal-overlay {
+  position: fixed; inset: 0; background: rgba(0,0,0,0.7); z-index: 50;
+  display: flex; align-items: center; justify-content: center; padding: var(--spacing);
+  opacity: 0; pointer-events: none; transition: opacity 0.2s ease;
+}
+.modal-overlay.show { opacity: 1; pointer-events: auto; }
+.modal { background: var(--card); border: 1px solid var(--border); border-radius: var(--radius); padding: var(--spacing); width: 100%; max-width: 360px; max-height: 80vh; overflow-y: auto; }
+.modal h3 { margin-bottom: var(--spacing); }
+.modal-actions { display: flex; gap: 12px; margin-top: var(--spacing); }
+.modal-actions .btn { flex: 1; }
+.svg-chart { width: 100%; height: 160px; margin-top: 12px; }
+.svg-chart .bar { fill: var(--accent); transition: fill 0.2s; }
+.svg-chart .bar:hover { fill: var(--accent-dim); }
+.svg-chart .label { font-size: 10px; fill: var(--muted); }
+.svg-chart .value { font-size: 10px; fill: var(--fg); font-weight: 600; }
+.help-text { font-size: 0.75rem; color: var(--muted); margin-top: 4px; }
+@media (max-width: 480px) {
+  :root { --spacing: 12px; }
+  main { padding: 12px; }
+  .row > * { min-width: 100%; }
+  .month-label { min-width: 140px; font-size: 1rem; }
+}
+</style>
+</head>
+<body>
+<header>
+  <button class="tab-btn active" data-tab="home" aria-selected="true">Home</button>
+  <button class="tab-btn" data-tab="add" aria-selected="false">Add</button>
+  <button class="tab-btn" data-tab="settings" aria-selected="false">Settings</button>
+</header>
+<main>
+  <section id="home" class="screen active" aria-label="Home">
+    <h1>Money Tracker</h1>
+    <div class="card">
+      <div class="month-nav">
+        <button class="month-btn" id="prevMonth" aria-label="Previous month">‹</button>
+        <span class="month-label" id="monthLabel"></span>
+        <button class="month-btn" id="nextMonth" aria-label="Next month">›</button>
+      </div>
+      <div id="bars"></div>
+      <div class="ef-bar">
+        <div class="bar-header">
+          <span class="bar-title">Emergency Fund</span>
+          <span class="bar-meta" id="efMeta"></span>
+        </div>
+        <div class="ef-progress"><div class="ef-fill" id="efFill" style="width: 0%"></div></div>
+        <div class="row" style="margin-top: 12px;">
+          <div>
+            <label>Deposited this month</label>
+            <input type="number" id="efDepositAmount" min="1" step="1" placeholder="Amount" class="small-input">
+          </div>
+          <div style="flex: 0 0 auto; display: flex; align-items: flex-end;">
+            <button class="btn btn-primary" id="efDepositBtn" style="width: auto;">Add</button>
+          </div>
+        </div>
+      </div>
+      <svg class="svg-chart" id="weeklyChart" aria-label="Weekly expense totals" role="img"></svg>
+    </div>
+  </section>
+
+  <section id="add" class="screen" aria-label="Add expense">
+    <h1>Add Expense</h1>
+    <div class="card">
+      <div class="row">
+        <div>
+          <label>Amount (₹)</label>
+          <input type="number" id="expenseAmount" inputmode="decimal" min="1" step="1" placeholder="0" autofocus autocomplete="off">
+        </div>
+        <div>
+          <label>Date</label>
+          <input type="date" id="expenseDate">
+        </div>
+      </div>
+      <label>Category</label>
+      <div class="chips" id="categoryChips" role="radiogroup" aria-label="Expense category"></div>
+      <label style="margin-top: 12px;">Note (optional)</label>
+      <input type="text" id="expenseNote" placeholder="Note" maxlength="100">
+      <button class="btn btn-primary" id="saveExpenseBtn" style="margin-top: 16px;">Save Expense</button>
+    </div>
+    <div class="card">
+      <h2>Recent Entries</h2>
+      <div class="entry-list" id="recentEntries"></div>
+      <p class="help-text" id="noEntriesMsg" style="display: none;">No entries this month</p>
+    </div>
+  </section>
+
+  <section id="settings" class="screen" aria-label="Settings">
+    <h1>Settings</h1>
+    <div class="card settings-group">
+      <h2>Budget</h2>
+      <div class="settings-row">
+        <div><label>Monthly Salary</label><input type="number" id="setSalary" min="0" step="1" placeholder="0"></div>
+      </div>
+      <div class="settings-row">
+        <div><label>Essentials Cap</label><input type="number" id="capEssentials" min="0" step="1" placeholder="0"></div>
+        <div><label>Venture Cap</label><input type="number" id="capVenture" min="0" step="1" placeholder="0"></div>
+      </div>
+      <div class="settings-row">
+        <div><label>Personal Cap</label><input type="number" id="capPersonal" min="0" step="1" placeholder="0"></div>
+        <div><label>Savings Cap</label><input type="number" id="capSavings" min="0" step="1" placeholder="0"></div>
+      </div>
+      <div class="settings-row">
+        <div><label>Emergency Fund Target</label><input type="number" id="setEfTarget" min="0" step="1" placeholder="0"></div>
+      </div>
+    </div>
+    <div class="card settings-group">
+      <h2>Auto Entries</h2>
+      <div class="settings-row">
+        <div style="flex: 1;">
+          <label>Rent</label>
+          <div class="row" style="margin-top: 4px;">
+            <input type="number" id="autoRentAmt" min="0" step="1" placeholder="Amount" style="flex: 1;">
+            <label style="flex: 0 0 auto; display: flex; align-items: flex-end; gap: 8px; cursor: pointer;">
+              <input type="checkbox" id="autoRentEnabled" style="width: 18px; height: 18px; accent-color: var(--accent);"> Enabled
+            </label>
+          </div>
+        </div>
+        <div style="flex: 1;">
+          <label>Utilities</label>
+          <div class="row" style="margin-top: 4px;">
+            <input type="number" id="autoUtilAmt" min="0" step="1" placeholder="Amount" style="flex: 1;">
+            <label style="flex: 0 0 auto; display: flex; align-items: flex-end; gap: 8px; cursor: pointer;">
+              <input type="checkbox" id="autoUtilEnabled" style="width: 18px; height: 18px; accent-color: var(--accent);"> Enabled
+            </label>
+          </div>
+        </div>
+      </div>
+      <p class="help-text">Auto-entries use deterministic UIDs (auto-rent-YYYY-MM) to prevent duplicates on re-sync.</p>
+    </div>
+    <div class="card settings-group">
+      <h2>Server Sync</h2>
+      <div class="settings-row">
+        <div><label>Server URL</label><input type="url" id="setServerUrl" placeholder="http://127.0.0.1:8090"></div>
+      </div>
+      <div class="settings-row">
+        <div><label>Email</label><input type="email" id="setServerEmail" placeholder="you@example.com"></div>
+      </div>
+      <div class="settings-row">
+        <div><label>Password</label><input type="password" id="setServerPass" placeholder="••••••••" autocomplete="current-password"></div>
+      </div>
+      <div class="sync-status" id="syncStatus"></div>
+      <div class="modal-actions" style="margin-top: 12px;">
+        <button class="btn btn-primary" id="syncBtn">Sync to Server</button>
+        <button class="btn btn-secondary" id="restoreBtn">Restore from Server</button>
+      </div>
+    </div>
+    <div class="card settings-group">
+      <h2>Data</h2>
+      <div class="modal-actions">
+        <button class="btn btn-secondary" id="exportJsonBtn">Export JSON</button>
+        <button class="btn btn-secondary" id="importJsonBtn">Import JSON</button>
+      </div>
+      <div class="modal-actions" style="margin-top: 8px;">
+        <button class="btn btn-secondary" id="exportCsvBtn">Download CSV</button>
+      </div>
+      <div class="sync-status" id="persistStatus" style="margin-top: 12px;"></div>
+      <input type="file" id="importFile" accept=".json" style="display: none;">
+    </div>
+    <div class="card settings-group">
+      <h2>Danger Zone</h2>
+      <p class="help-text">Clear all local data. This cannot be undone unless you have a backup.</p>
+      <button class="btn btn-danger" id="clearDataBtn">Clear All Data</button>
+    </div>
+  </section>
+</main>
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+<div class="modal-overlay" id="confirmModal" role="dialog" aria-modal="true" aria-labelledby="modalTitle">
+  <div class="modal">
+    <h3 id="modalTitle"></h3>
+    <p id="modalMsg"></p>
+    <div class="modal-actions">
+      <button class="btn btn-secondary" id="modalCancel">Cancel</button>
+      <button class="btn btn-danger" id="modalConfirm">Confirm</button>
+    </div>
+  </div>
+</div>
+
+<script>
+(() => {
+  'use strict';
+
+  const STORAGE_KEY = 'mt.v1';
+  const CATEGORIES = ['rent', 'utilities', 'food', 'transport', 'venture', 'personal', 'other'];
+  const BUCKET_MAP = {
+    essentials: ['rent', 'utilities', 'food', 'transport', 'other'],
+    venture: ['venture'],
+    personal: ['personal'],
+    savings: []
+  };
+  const BUCKET_ORDER = ['venture', 'essentials', 'personal', 'savings'];
+  const BUCKET_LABELS = { venture: 'Venture', essentials: 'Essentials', personal: 'Personal', savings: 'Savings' };
+
+  let state = null;
+  let currentMonth = null;
+  let selectedCategory = 'food';
+  let syncToken = null;
+  let confirmResolve = null;
+
+  function uid() {
+    if (typeof crypto !== 'undefined' && crypto.randomUUID) return crypto.randomUUID();
+    return Date.now().toString(36) + Math.random().toString(36).slice(2);
+  }
+
+  function todayLocal() {
+    const d = new Date();
+    const y = d.getFullYear();
+    const m = String(d.getMonth() + 1).padStart(2, '0');
+    const day = String(d.getDate()).padStart(2, '0');
+    return `${y}-${m}-${day}`;
+  }
+
+  function monthKey(d = new Date()) {
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+  }
+
+  function parseMonthKey(key) {
+    const [y, m] = key.split('-').map(Number);
+    return new Date(y, m - 1, 1);
+  }
+
+  function formatMonthKey(key) {
+    const d = parseMonthKey(key);
+    return d.toLocaleString(undefined, { month: 'long', year: 'numeric' });
+  }
+
+  function fmtINR(n) {
+    return '₹' + Math.round(n).toLocaleString(undefined, { minimumFractionDigits: 0 });
+  }
+
+  function loadState() {
+    try {
+      const raw = localStorage.getItem(STORAGE_KEY);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (parsed.version === 1) {
+          state = parsed;
+          migrateState();
+          return;
+        }
+      }
+    } catch (e) {
+      console.warn('Failed to parse state, resetting', e);
+    }
+    state = defaultState();
+    persist();
+  }
+
+  function defaultState() {
+    return {
+      version: 1,
+      expenses: [],
+      fund: [],
+      settings: {
+        salary: 0,
+        caps: { essentials: 0, venture: 0, personal: 0, savings: 0 },
+        efTarget: 0,
+        serverUrl: 'http://127.0.0.1:8090',
+        serverEmail: '',
+        auto: { rent: { enabled: false, amount: 0 }, utilities: { enabled: false, amount: 0 } }
+      },
+      meta: { lastSyncAt: null }
+    };
+  }
+
+  function migrateState() {
+    if (!state.settings.auto) state.settings.auto = { rent: { enabled: false, amount: 0 }, utilities: { enabled: false, amount: 0 } };
+    if (!state.settings.caps) state.settings.caps = { essentials: 0, venture: 0, personal: 0, savings: 0 };
+    if (!state.meta) state.meta = { lastSyncAt: null };
+    state.expenses.forEach(e => { if (!e.uid) e.uid = uid(); if (e.synced === undefined) e.synced = false; });
+    state.fund.forEach(f => { if (!f.uid) f.uid = uid(); if (f.synced === undefined) f.synced = false; });
+  }
+
+  function persist() {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+  }
+
+  function getMonthExpenses(mKey) {
+    return state.expenses.filter(e => e.date.startsWith(mKey));
+  }
+
+  function getMonthFund(mKey) {
+    return state.fund.filter(f => f.date.startsWith(mKey));
+  }
+
+  function getAllFundTotal() {
+    return state.fund.reduce((sum, f) => sum + (f.amount || 0), 0);
+  }
+
+  function computeBuckets(mKey) {
+    const exps = getMonthExpenses(mKey);
+    const spent = { essentials: 0, venture: 0, personal: 0 };
+    exps.forEach(e => {
+      for (const [bucket, cats] of Object.entries(BUCKET_MAP)) {
+        if (cats.includes(e.category)) {
+          spent[bucket] = (spent[bucket] || 0) + (e.amount || 0);
+          break;
+        }
+      }
+    });
+    const fundMonth = getMonthFund(mKey);
+    spent.savings = fundMonth.reduce((s, f) => s + (f.amount || 0), 0);
+    const caps = state.settings.caps || {};
+    return BUCKET_ORDER.map(b => ({
+      key: b,
+      label: BUCKET_LABELS[b],
+      spent: spent[b] || 0,
+      cap: caps[b] || 0
+    }));
+  }
+
+  function showToast(msg) {
+    const t = document.getElementById('toast');
+    t.textContent = msg;
+    t.classList.add('show');
+    setTimeout(() => t.classList.remove('show'), 2500);
+  }
+
+  function renderMonthLabel() {
+    document.getElementById('monthLabel').textContent = formatMonthKey(currentMonth);
+  }
+
+  function renderBars() {
+    const buckets = computeBuckets(currentMonth);
+    const container = document.getElementById('bars');
+    container.innerHTML = '';
+    buckets.forEach((b, i) => {
+      const pct = b.cap > 0 ? Math.min(100, (b.spent / b.cap) * 100) : 0;
+      const isVenture = b.key === 'venture';
+      const isSavings = b.key === 'savings';
+      const warn = isVenture && pct >= 80;
+      const capText = b.cap > 0 ? `${fmtINR(b.spent)} / ${fmtINR(b.cap)}` : 'Set cap in Settings';
+      const remText = b.cap > 0 ? `Remain: ${fmtINR(Math.max(0, b.cap - b.spent))}` : '';
+      const fillClass = warn ? 'venture-high' : (isSavings ? 'savings' : '');
+      const wrap = document.createElement('div');
+      wrap.className = 'bar-wrap';
+      wrap.innerHTML = `
+        <div class="bar-header">
+          <span class="bar-title${isVenture ? ' venture' : ''}">${b.label}${warn ? ' ⚠' : ''}</span>
+          <span class="bar-meta">${capText}${remText ? ' • ' + remText : ''}</span>
+        </div>
+        <div class="bar-track"><div class="bar-fill ${fillClass}" style="width: ${pct}%"></div></div>
+      `;
+      container.appendChild(wrap);
+    });
+  }
+
+  function renderEF() {
+    const total = getAllFundTotal();
+    const target = state.settings.efTarget || 0;
+    const pct = target > 0 ? Math.min(100, (total / target) * 100) : 0;
+    document.getElementById('efMeta').textContent = `${fmtINR(total)} / ${fmtINR(target)}`;
+    document.getElementById('efFill').style.width = pct + '%';
+    const depInput = document.getElementById('efDepositAmount');
+    if (!depInput.value && state.settings.caps.savings > 0) {
+      depInput.placeholder = String(state.settings.caps.savings);
+    }
+  }
+
+  function renderWeeklyChart() {
+    const svg = document.getElementById('weeklyChart');
+    const weeks = 8;
+    const data = [];
+    const now = new Date();
+    for (let i = weeks - 1; i >= 0; i--) {
+      const d = new Date(now);
+      d.setDate(d.getDate() - d.getDay() - 1 - i * 7);
+      const weekStart = new Date(d);
+      weekStart.setHours(0,0,0,0);
+      const weekEnd = new Date(weekStart);
+      weekEnd.setDate(weekEnd.getDate() + 6);
+      weekEnd.setHours(23,59,59,999);
+      const total = state.expenses
+        .filter(e => {
+          const ed = new Date(e.date + 'T00:00:00');
+          return ed >= weekStart && ed <= weekEnd;
+        })
+        .reduce((s, e) => s + (e.amount || 0), 0);
+      data.push({ start: weekStart, total });
+    }
+    const maxTotal = Math.max(...data.map(d => d.total), 1);
+    const barWidth = 100 / weeks;
+    const gap = 2;
+    const bw = barWidth - gap;
+    let html = '';
+    data.forEach(d => {
+      const h = (d.total / maxTotal) * 140;
+      const x = (data.indexOf(d) / weeks) * 100;
+      const label = d.start.toLocaleString(undefined, { month: 'short', day: 'numeric' });
+      html += `
+        <rect class="bar" x="${x + gap/2}%" y="${150 - h}" width="${bw}%" height="${h}" rx="2"></rect>
+        <text class="label" x="${x + barWidth/2}%" y="158" text-anchor="middle">${label}</text>
+        <text class="value" x="${x + barWidth/2}%" y="${145 - h}" text-anchor="middle">${d.total > 0 ? fmtINR(d.total) : ''}</text>
+      `;
+    });
+    svg.innerHTML = html || '<text x="50%" y="50%" text-anchor="middle" fill="#888">No data</text>';
+  }
+
+  function renderHome() {
+    renderMonthLabel();
+    renderBars();
+    renderEF();
+    renderWeeklyChart();
+  }
+
+  function changeMonth(delta) {
+    const d = parseMonthKey(currentMonth);
+    d.setMonth(d.getMonth() + delta);
+    currentMonth = monthKey(d);
+    renderHome();
+  }
+
+  function renderCategoryChips() {
+    const container = document.getElementById('categoryChips');
+    container.innerHTML = '';
+    CATEGORIES.forEach(cat => {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'chip' + (cat === selectedCategory ? ' active' : '');
+      btn.textContent = cat.charAt(0).toUpperCase() + cat.slice(1);
+      btn.dataset.cat = cat;
+      btn.setAttribute('role', 'radio');
+      btn.setAttribute('aria-checked', cat === selectedCategory);
+      btn.addEventListener('click', () => {
+        selectedCategory = cat;
+        document.querySelectorAll('.chip').forEach(ch => {
+          ch.classList.toggle('active', ch.dataset.cat === cat);
+          ch.setAttribute('aria-checked', ch.dataset.cat === cat);
+        });
+      });
+      container.appendChild(btn);
+    });
+  }
+
+  function renderRecentEntries() {
+    const list = document.getElementById('recentEntries');
+    const msg = document.getElementById('noEntriesMsg');
+    const exps = getMonthExpenses(currentMonth).slice(-10).reverse();
+    if (exps.length === 0) {
+      list.innerHTML = '';
+      msg.style.display = 'block';
+      return;
+    }
+    msg.style.display = 'none';
+    list.innerHTML = exps.map(e => `
+      <div class="entry-item" data-uid="${e.uid}">
+        <div class="entry-info">
+          <div class="entry-main">
+            <span class="entry-amount">${fmtINR(e.amount)}</span>
+            <span class="entry-category">${e.category}</span>
+          </div>
+          <span class="entry-date">${e.date}${e.note ? ' • ' + e.note : ''}</span>
+        </div>
+        <button class="delete-btn" data-uid="${e.uid}" aria-label="Delete entry">🗑</button>
+      </div>
+    `).join('');
+    list.querySelectorAll('.delete-btn').forEach(btn => {
+      btn.addEventListener('click', () => deleteExpense(btn.dataset.uid));
+    });
+  }
+
+  function saveExpense() {
+    const amt = parseInt(document.getElementById('expenseAmount').value, 10);
+    const date = document.getElementById('expenseDate').value || todayLocal();
+    const note = document.getElementById('expenseNote').value.trim();
+    if (!amt || amt <= 0) { showToast('Enter a valid amount'); return; }
+    const rec = { uid: uid(), date, amount: amt, category: selectedCategory, note, synced: false };
+    state.expenses.push(rec);
+    persist();
+    showToast('Saved: ' + fmtINR(amt) + ' • ' + selectedCategory);
+    document.getElementById('expenseAmount').value = '';
+    document.getElementById('expenseNote').value = '';
+    if (currentMonth === monthKey(new Date(date))) {
+      renderHome();
+      renderRecentEntries();
+    }
+  }
+
+  function deleteExpense(u) {
+    const idx = state.expenses.findIndex(e => e.uid === u);
+    if (idx >= 0) {
+      state.expenses.splice(idx, 1);
+      persist();
+      showToast('Deleted');
+      renderHome();
+      renderRecentEntries();
+    }
+  }
+
+  function addFundEntry(amount, date = todayLocal()) {
+    const rec = { uid: uid(), date, amount: Math.round(amount), synced: false };
+    state.fund.push(rec);
+    persist();
+    showToast('Fund deposit: ' + fmtINR(amount));
+    renderHome();
+  }
+
+  function renderSettings() {
+    const s = state.settings;
+    document.getElementById('setSalary').value = s.salary || '';
+    document.getElementById('capEssentials').value = s.caps.essentials || '';
+    document.getElementById('capVenture').value = s.caps.venture || '';
+    document.getElementById('capPersonal').value = s.caps.personal || '';
+    document.getElementById('capSavings').value = s.caps.savings || '';
+    document.getElementById('setEfTarget').value = s.efTarget || '';
+    document.getElementById('setServerUrl').value = s.serverUrl || '';
+    document.getElementById('setServerEmail').value = s.serverEmail || '';
+    document.getElementById('autoRentAmt').value = s.auto.rent.amount || '';
+    document.getElementById('autoRentEnabled').checked = s.auto.rent.enabled;
+    document.getElementById('autoUtilAmt').value = s.auto.utilities.amount || '';
+    document.getElementById('autoUtilEnabled').checked = s.auto.utilities.enabled;
+  }
+
+  function saveSettings() {
+    state.settings.salary = parseInt(document.getElementById('setSalary').value, 10) || 0;
+    state.settings.caps.essentials = parseInt(document.getElementById('capEssentials').value, 10) || 0;
+    state.settings.caps.venture = parseInt(document.getElementById('capVenture').value, 10) || 0;
+    state.settings.caps.personal = parseInt(document.getElementById('capPersonal').value, 10) || 0;
+    state.settings.caps.savings = parseInt(document.getElementById('capSavings').value, 10) || 0;
+    state.settings.efTarget = parseInt(document.getElementById('setEfTarget').value, 10) || 0;
+    state.settings.serverUrl = document.getElementById('setServerUrl').value.trim() || 'http://127.0.0.1:8090';
+    state.settings.serverEmail = document.getElementById('setServerEmail').value.trim();
+    state.settings.auto.rent.amount = parseInt(document.getElementById('autoRentAmt').value, 10) || 0;
+    state.settings.auto.rent.enabled = document.getElementById('autoRentEnabled').checked;
+    state.settings.auto.utilities.amount = parseInt(document.getElementById('autoUtilAmt').value, 10) || 0;
+    state.settings.auto.utilities.enabled = document.getElementById('autoUtilEnabled').checked;
+    persist();
+    showToast('Settings saved');
+    renderHome();
+  }
+
+  function exportJSON() {
+    const data = JSON.stringify(state, null, 2);
+    const blob = new Blob([data], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `mt-backup-${monthKey(new Date())}.json`;
+    a.click();
+    URL.revokeObjectURL(url);
+    showToast('Exported JSON');
+  }
+
+  function importJSON(file) {
+    const reader = new FileReader();
+    reader.onload = e => {
+      try {
+        const imported = JSON.parse(e.target.result);
+        if (!imported.version || imported.version !== 1) throw new Error('Invalid version');
+        mergeState(imported);
+        persist();
+        showToast('Imported successfully');
+        renderHome();
+        renderSettings();
+        renderRecentEntries();
+      } catch (err) {
+        showToast('Import failed: ' + err.message);
+      }
+    };
+    reader.readAsText(file);
+  }
+
+  function mergeState(src) {
+    const byUid = (arr, key) => new Map(arr.map(r => [r[key], r]));
+    const expMap = byUid(state.expenses, 'uid');
+    const fundMap = byUid(state.fund, 'uid');
+    src.expenses.forEach(e => {
+      if (!expMap.has(e.uid)) { e.synced = false; state.expenses.push(e); }
+    });
+    src.fund.forEach(f => {
+      if (!fundMap.has(f.uid)) { f.synced = false; state.fund.push(f); }
+    });
+    if (src.settings) {
+      state.settings = { ...state.settings, ...src.settings };
+      if (!state.settings.auto) state.settings.auto = { rent: { enabled: false, amount: 0 }, utilities: { enabled: false, amount: 0 } };
+    }
+  }
+
+  function exportCSV() {
+    const header = 'type,date,amount,category,note,uid\n';
+    const rows = [];
+    state.expenses.forEach(e => rows.push(`expense,"${e.date}",${e.amount},"${e.category}","${e.note || ''}","${e.uid}"`));
+    state.fund.forEach(f => rows.push(`fund,"${f.date}",${f.amount},"","","${f.uid}"`));
+    const blob = new Blob([header + rows.join('\n')], { type: 'text/csv' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `mt-export-${monthKey(new Date())}.csv`;
+    a.click();
+    URL.revokeObjectURL(url);
+    showToast('Downloaded CSV');
+  }
+
+  function setSyncStatus(msg, type = '') {
+    const el = document.getElementById('syncStatus');
+    el.textContent = msg;
+    el.className = 'sync-status ' + type;
+  }
+
+  async function apiRequest(path, options = {}) {
+    const base = state.settings.serverUrl.replace(/\/$/, '');
+    const headers = { 'Content-Type': 'application/json', ...options.headers };
+    if (syncToken) headers.Authorization = `Bearer ${syncToken}`;
+    const res = await fetch(base + path, { ...options, headers });
+    return res;
+  }
+
+  async function login() {
+    const email = document.getElementById('setServerEmail').value.trim();
+    const pass = document.getElementById('setServerPass').value;
+    if (!email || !pass) { setSyncStatus('Enter email and password', 'error'); return false; }
+    setSyncStatus('Logging in...', 'pending');
+    try {
+      const res = await apiRequest('/api/collections/users/auth-with-password', {
+        method: 'POST',
+        body: JSON.stringify({ identity: email, password: pass })
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.message || 'Login failed');
+      syncToken = data.token;
+      sessionStorage.setItem('mt_sync_token', syncToken);
+      document.getElementById('setServerPass').value = '';
+      setSyncStatus('Logged in', 'success');
+      return true;
+    } catch (err) {
+      setSyncStatus('Login failed: ' + err.message, 'error');
+      return false;
+    }
+  }
+
+  async function pushRecords(collection, records) {
+    let pushed = 0, skipped = 0, failed = 0;
+    for (const rec of records) {
+      try {
+        const res = await apiRequest('/api/collections/' + collection + '/records', {
+          method: 'POST',
+          body: JSON.stringify(rec)
+        });
+        if (res.ok) {
+          pushed++;
+          const idx = state[collection].findIndex(r => r.uid === rec.uid);
+          if (idx >= 0) { state[collection][idx].synced = true; }
+        } else {
+          const data = await res.json();
+          if (data.message?.includes('validation_not_unique') || data.data?.uid?.code === 'validation_not_unique') {
+            skipped++;
+            const idx = state[collection].findIndex(r => r.uid === rec.uid);
+            if (idx >= 0) state[collection][idx].synced = true;
+          } else {
+            failed++; console.error('Push failed', data);
+          }
+        }
+      } catch (e) {
+        failed++; console.error('Push error', e);
+      }
+    }
+    persist();
+    return { pushed, skipped, failed };
+  }
+
+  async function doSync() {
+    if (!syncToken && !(await login())) return;
+    setSyncStatus('Syncing...', 'pending');
+    const unsyncedExp = state.expenses.filter(e => !e.synced);
+    const unsyncedFund = state.fund.filter(f => !f.synced);
+    if (unsyncedExp.length === 0 && unsyncedFund.length === 0) {
+      setSyncStatus('Nothing to sync', 'success');
+      return;
+    }
+    const expRes = await pushRecords('expenses', unsyncedExp);
+    const fundRes = await pushRecords('fund', unsyncedFund);
+    state.meta.lastSyncAt = new Date().toISOString();
+    persist();
+    setSyncStatus(`Pushed: ${expRes.pushed + fundRes.pushed}, Skipped: ${expRes.skipped + fundRes.skipped}, Failed: ${expRes.failed + fundRes.failed}`, expRes.failed + fundRes.failed ? 'error' : 'success');
+    renderHome();
+  }
+
+  async function fetchAllPages(collection) {
+    let page = 1, all = [];
+    while (true) {
+      const res = await apiRequest(`/api/collections/${collection}/records?page=${page}&perPage=500&sort=date`);
+      if (!res.ok) break;
+      const data = await res.json();
+      all.push(...data.items);
+      if (page >= data.totalPages) break;
+      page++;
+    }
+    return all;
+  }
+
+  async function doRestore() {
+    if (!syncToken && !(await login())) return;
+    setSyncStatus('Restoring...', 'pending');
+    try {
+      const [expenses, fund] = await Promise.all([fetchAllPages('expenses'), fetchAllPages('fund')]);
+      let restoredExp = 0, restoredFund = 0;
+      const expMap = new Map(state.expenses.map(e => [e.uid, e]));
+      expenses.forEach(e => {
+        if (!expMap.has(e.uid)) { state.expenses.push({ ...e, synced: true }); restoredExp++; }
+        else { const local = expMap.get(e.uid); local.synced = true; }
+      });
+      const fundMap = new Map(state.fund.map(f => [f.uid, f]));
+      fund.forEach(f => {
+        if (!fundMap.has(f.uid)) { state.fund.push({ ...f, synced: true }); restoredFund++; }
+        else { const local = fundMap.get(f.uid); local.synced = true; }
+      });
+      persist();
+      setSyncStatus(`Restored: ${restoredExp} expenses, ${restoredFund} fund entries`, 'success');
+      renderHome();
+      renderRecentEntries();
+    } catch (err) {
+      setSyncStatus('Restore failed: ' + err.message, 'error');
+    }
+  }
+
+  function runAutoEntries() {
+    const m = currentMonth;
+    const auto = state.settings.auto;
+    if (auto.rent.enabled && auto.rent.amount > 0) {
+      const uid = `auto-rent-${m}`;
+      if (!state.expenses.some(e => e.uid === uid)) {
+        state.expenses.push({ uid, date: `${m}-01`, amount: auto.rent.amount, category: 'rent', note: 'auto', synced: false });
+      }
+    }
+    if (auto.utilities.enabled && auto.utilities.amount > 0) {
+      const uid = `auto-utilities-${m}`;
+      if (!state.expenses.some(e => e.uid === uid)) {
+        state.expenses.push({ uid, date: `${m}-01`, amount: auto.utilities.amount, category: 'utilities', note: 'auto', synced: false });
+      }
+    }
+    persist();
+  }
+
+  function checkPersist() {
+    if (navigator.storage && navigator.storage.persist) {
+      navigator.storage.persist().then(p => {
+        document.getElementById('persistStatus').textContent = `Persistent storage: ${p ? 'Yes' : 'No (add to home screen)'}`;
+      });
+    } else {
+      document.getElementById('persistStatus').textContent = 'Persistent storage API not available';
+    }
+  }
+
+  function showConfirm(title, msg) {
+    return new Promise(resolve => {
+      document.getElementById('modalTitle').textContent = title;
+      document.getElementById('modalMsg').textContent = msg;
+      confirmResolve = resolve;
+      document.getElementById('confirmModal').classList.add('show');
+    });
+  }
+
+  function clearAllData() {
+    state = defaultState();
+    persist();
+    showToast('All data cleared');
+    renderHome();
+    renderSettings();
+    renderRecentEntries();
+    renderCategoryChips();
+  }
+
+  function initTabs() {
+    document.querySelectorAll('.tab-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        document.querySelectorAll('.tab-btn').forEach(b => { b.classList.remove('active'); b.setAttribute('aria-selected', 'false'); });
+        document.querySelectorAll('.screen').forEach(s => s.classList.remove('active'));
+        btn.classList.add('active');
+        btn.setAttribute('aria-selected', 'true');
+        document.getElementById(btn.dataset.tab).classList.add('active');
+        if (btn.dataset.tab === 'settings') renderSettings();
+        if (btn.dataset.tab === 'add') { renderCategoryChips(); renderRecentEntries(); }
+      });
+    });
+  }
+
+  function bindEvents() {
+    document.getElementById('prevMonth').addEventListener('click', () => changeMonth(-1));
+    document.getElementById('nextMonth').addEventListener('click', () => changeMonth(1));
+    document.getElementById('saveExpenseBtn').addEventListener('click', saveExpense);
+    document.getElementById('expenseAmount').addEventListener('keydown', e => { if (e.key === 'Enter') saveExpense(); });
+    document.getElementById('efDepositBtn').addEventListener('click', () => {
+      const v = parseInt(document.getElementById('efDepositAmount').value, 10);
+      if (v && v > 0) { addFundEntry(v); document.getElementById('efDepositAmount').value = ''; }
+      else showToast('Enter amount');
+    });
+    document.getElementById('efDepositAmount').addEventListener('keydown', e => { if (e.key === 'Enter') document.getElementById('efDepositBtn').click(); });
+    document.getElementById('exportJsonBtn').addEventListener('click', exportJSON);
+    document.getElementById('importJsonBtn').addEventListener('click', () => document.getElementById('importFile').click());
+    document.getElementById('importFile').addEventListener('change', e => { if (e.target.files[0]) importJSON(e.target.files[0]); e.target.value = ''; });
+    document.getElementById('exportCsvBtn').addEventListener('click', exportCSV);
+    document.getElementById('syncBtn').addEventListener('click', doSync);
+    document.getElementById('restoreBtn').addEventListener('click', doRestore);
+    document.getElementById('clearDataBtn').addEventListener('click', async () => {
+      if (await showConfirm('Clear All Data', 'This will delete all local expenses, fund entries, and settings. Cannot be undone.')) clearAllData();
+    });
+    document.getElementById('modalCancel').addEventListener('click', () => { document.getElementById('confirmModal').classList.remove('show'); confirmResolve(false); });
+    document.getElementById('modalConfirm').addEventListener('click', () => { document.getElementById('confirmModal').classList.remove('show'); confirmResolve(true); });
+    document.getElementById('confirmModal').addEventListener('click', e => { if (e.target === e.currentTarget) { document.getElementById('confirmModal').classList.remove('show'); confirmResolve(false); } });
+    ['setSalary','capEssentials','capVenture','capPersonal','capSavings','setEfTarget','setServerUrl','setServerEmail','autoRentAmt','autoUtilAmt','autoRentEnabled','autoUtilEnabled'].forEach(id => {
+      const el = document.getElementById(id);
+      if (el) el.addEventListener('change', saveSettings);
+    });
+    document.getElementById('expenseDate').value = todayLocal();
+  }
+
+  function registerSW() {
+    if ('serviceWorker' in navigator) {
+      const isLocal = location.hostname === 'localhost' || location.hostname === '127.0.0.1';
+      if (location.protocol === 'https:' || isLocal) {
+        navigator.serviceWorker.register('sw.js').catch(() => {});
+      }
+    }
+  }
+
+  function init() {
+    loadState();
+    currentMonth = monthKey(new Date());
+    runAutoEntries();
+    initTabs();
+    bindEvents();
+    checkPersist();
+    registerSW();
+    renderHome();
+    renderCategoryChips();
+    renderRecentEntries();
+    renderSettings();
+  }
+
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init);
+  else init();
+})();
+</script>
+<script>
+if ('serviceWorker' in navigator) {
+  navigator.serviceWorker.addEventListener('controllerchange', () => {
+    if (navigator.serviceWorker.controller) {
+      const toast = document.getElementById('toast');
+      if (toast) { toast.textContent = 'App updated, reload for latest'; toast.classList.add('show'); }
+    }
+  });
+}
+</script>
+</body>
+</html>
